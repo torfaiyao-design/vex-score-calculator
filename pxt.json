@@ -1,5 +1,5 @@
 {
-    "name": "Vex score calculator",
+    "name": "Vex robot Inspection",
     "description": "",
     "dependencies": {
         "device": "*"
@@ -9,8 +9,14 @@
         "README.md",
         "assets.json",
         "state.ts",
-        "scoring.ts",
-        "ui.ts"
+        "robot.ts",
+        "rules.ts",
+        "tools.ts",
+        "guidebook.ts",
+        "venue.ts",
+        "game.ts",
+        "selftest.ts",
+        "gametest.ts"
     ],
     "testFiles": [
         "test.ts"
