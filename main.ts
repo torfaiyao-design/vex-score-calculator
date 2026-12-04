@@ -1,21 +1,26 @@
 // =============================================================
-// main.ts  -  ROBOT INSPECTOR: a VEX V5RC Override serious game
+// main.ts  -  ROBOT INSPECTOR 2: a VEX V5RC Override serious game
 //
 // Files:
 //   robots.ts     robot data + random robot generator
-//   rules.ts      the inspection rules (answer key)
-//   tools.ts      the inspector's tools and their readings
+//   rules.ts      the inspection rules (answer key) + checklist grading
+//   tools.ts      the inspector's tools and what they read on each part
 //   guidebook.ts  the Inspector Guide Book pages
-//   venue.ts      competition hall, robots, icons, sounds
-//   game.ts       screens, controls, scoring
+//   venue.ts      hall, inspection table, robot parts, icons, sounds
+//   game.ts       screens, the hand, the checklist board, scoring
 //   selftest.ts   tests the rules & robots   (SELF TEST on title)
 //   gametest.ts   tests the gameplay itself  (SELF TEST on title)
 //   main.ts       this file: starts the game
 //
-// Controls:  Left/Right = pick a tool / turn guide pages
-//            Up/Down    = menus and lists
-//            A          = use tool / choose
-//            B          = open guide book / back
+// Controls (inspecting):
+//   Arrows = move your hand (hold to go faster)
+//   A      = pick a tool from the toolbar, or use the tool in
+//            your hand on the robot part under the arrow
+//   B      = open the checklist board
+// Controls (checklist board):
+//   Up/Down = choose a rule   A = OK / FAIL / blank
+//   Left = OK   Right = FAIL  B = back to the robot
+//   Last line SIGN & SUBMIT sends the checklist
 // =============================================================
 
 InspGame.init()

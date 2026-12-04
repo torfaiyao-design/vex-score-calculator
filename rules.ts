@@ -146,3 +146,37 @@ function inspGrade(r: InspRobot, verdict: number): InspGrade {
     }
     return InspGrade.Partial
 }
+
+// ---------- v2: the checklist board ----------
+// Every rule gets a mark: blank, OK or FAIL.
+enum InspMark {
+    Blank = 0,
+    Ok = 1,
+    Fail = 2
+}
+
+// short code for result messages
+function inspRuleCode(r: number): string {
+    const codes = ["R3", "R4", "R6", "R7", "R8", "R10", "R11", "R12", "R18", "R24", "Gauge"]
+    return codes[r]
+}
+
+// true for each rule this robot really breaks
+function inspBrokenFlags(r: InspRobot): boolean[] {
+    const out: boolean[] = []
+    for (let i = 0; i < inspRuleCount(); i++) out.push(false)
+    const f = inspCheck(r)
+    for (let i = 0; i < f.length; i++) out[f[i].rule] = true
+    return out
+}
+
+// The rules the player marked wrong (a blank line is wrong too)
+function inspBoardMistakes(r: InspRobot, marks: number[]): number[] {
+    const broken = inspBrokenFlags(r)
+    const out: number[] = []
+    for (let i = 0; i < inspRuleCount(); i++) {
+        const want = broken[i] ? InspMark.Fail : InspMark.Ok
+        if (i >= marks.length || marks[i] != want) out.push(i)
+    }
+    return out
+}

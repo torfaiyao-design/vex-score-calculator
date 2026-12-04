@@ -1,10 +1,7 @@
 // =============================================================
-// gametest.ts  -  GAMEPLAY TESTING SYSTEM
-// Plays the game automatically, pressing the same buttons a
-// player would, and checks that every screen, tool, menu and
-// score works. Runs together with selftest.ts when you choose
-// SELF TEST on the title screen. Results show on screen and in
-// the console.
+// gametest.ts  -  Tests the GAMEPLAY of version 2 (hand + tools
+// + checklist board). Runs after selftest.ts when you choose
+// SELF TEST on the title screen.
 // =============================================================
 
 namespace InspGameTest {
@@ -18,27 +15,22 @@ namespace InspGameTest {
         results.push((ok ? "PASS " : "FAIL ") + name)
     }
 
-    function on(name: string): boolean {
-        return InspGame.screenName() == name
+    function fits(lines: string[], maxChars: number, maxLines: number): boolean {
+        if (lines.length > maxLines) return false
+        for (let i = 0; i < lines.length; i++) if (lines[i].length > maxChars) return false
+        return true
     }
 
-    // move the toolbar cursor to tool t
-    function goTool(t: number): void {
-        for (let i = 0; i < inspToolCount(); i++) InspGame.onLeft()
-        for (let i = 0; i < t; i++) InspGame.onRight()
+    // fill the checklist with the right answers for this robot
+    function markTruth(): void {
+        const b = inspBrokenFlags(InspGame.currentRobot())
+        for (let i = 0; i < b.length; i++) InspGame.setMark(i, b[i] ? InspMark.Fail : InspMark.Ok)
     }
 
-    // open VERDICT and pick a choice (-1 = PASS, else a rule)
-    function answer(choice: number): void {
-        goTool(InspTool.Verdict)
-        InspGame.onA()
-        for (let i = 0; i < choice + 1; i++) InspGame.onDown()
-        InspGame.onA()
-    }
-
-    function rightChoice(): number {
-        const f = inspCheck(InspGame.currentRobot())
-        return f.length == 0 ? -1 : f[0].rule
+    function hasPart(r: InspRobot, p: number): boolean {
+        const boxes = InspVenue.robotParts(r, 80, 88)
+        for (let i = 0; i < boxes.length; i++) if (boxes[i].part == p) return true
+        return false
     }
 
     export function run(): string[] {
@@ -47,98 +39,150 @@ namespace InspGameTest {
         failed = 0
         InspVenue.setMuted(true)
 
-        // 1. Starting an event
-        InspGame.startEvent(1234)
-        check("Event starts", on("INSPECT") && InspGame.robotNumber() == 0 && InspGame.getScore() == 0)
+        // 1. Starting
+        InspGame.startEvent(4242)
+        check("Event starts on INSPECT", InspGame.screenName() == "INSPECT")
+        check("Hand starts empty", InspGame.heldTool() == -1)
 
-        // 2. Every measuring tool shows its reading
-        let toolsOk = true
-        for (let t = 0; t < inspMeasureToolCount(); t++) {
-            goTool(t)
-            InspGame.onA()
-            const p = InspGame.panelText()
-            if (!on("INSPECT") || p.length < 2 || p[0] != inspToolName(t)) toolsOk = false
-        }
-        check("Tools show readings", toolsOk)
-        check("Used tools marked", InspGame.toolsUsed() == inspMeasureToolCount())
+        // 2. Using an empty hand
+        InspGame.aimAt(InspPart.Drive)
+        InspGame.useAtCursor()
+        check("Empty hand: pick a tool", InspGame.panelText()[0] == "NO TOOL IN HAND")
 
-        // 3. Guide book: open with B, turn pages, close
+        // 3. Picking a tool from the toolbar with A
+        InspGame.aimAtSlot(InspTool.Plates)
+        InspGame.onA()
+        check("Toolbar picks a tool", InspGame.heldTool() == InspTool.Plates)
+
+        // 4. Wrong spot gives no clue
+        InspGame.aimAt(InspPart.Drive)
+        InspGame.useAtCursor()
+        check("Wrong spot: no clue", InspGame.cluesFound() == 0
+            && InspGame.panelText()[1] == "Wrong spot for this tool")
+
+        // 5. Right spot gives a reading and a clue
+        InspGame.aimAt(InspPart.Plate)
+        InspGame.useAtCursor()
+        check("Plate check on plate", InspGame.cluesFound() == 1
+            && InspGame.panelText()[1].indexOf("Plates:") == 0)
+
+        // 6. Same reading twice counts once
+        InspGame.useAtCursor()
+        check("Clue counted once", InspGame.cluesFound() == 1)
+
+        // 7. Motor scanner: drivetrain and lift are different
+        InspGame.pickTool(InspTool.Motors)
+        InspGame.aimAt(InspPart.Drive)
+        InspGame.useAtCursor()
+        const onDrive = InspGame.panelText()[1]
+        InspGame.aimAt(InspPart.Lift)
+        InspGame.useAtCursor()
+        const onLift = InspGame.panelText()[1]
+        check("Motors: drive vs lift", onDrive == "Drivetrain motors:" && onLift == "Lift & intake motors:"
+            && InspGame.cluesFound() == 3)
+
+        // 8. Sizing box shows the 18in box
+        InspGame.pickTool(InspTool.Size)
+        InspGame.aimAt(InspPart.Lift)
+        InspGame.useAtCursor()
+        check("Sizing box shows box", InspGame.sizingBoxShown())
+
+        // 9. Aiming at empty air
+        InspGame.moveCursor(20, 40)
+        InspGame.useAtCursor()
+        check("Empty air: no reading", InspGame.panelText()[1] == "Nothing here.")
+
+        // 10. The hand cannot leave the screen
+        InspGame.moveCursor(-50, 500)
+        check("Hand stays on screen", InspGame.cursorX() == 0 && InspGame.cursorY() == 111)
+
+        // 11. Checklist board
         InspGame.onB()
-        check("B opens guide", on("GUIDE"))
-        for (let i = 0; i < 30; i++) InspGame.onLeft()     // back to page 1
+        check("B opens checklist", InspGame.screenName() == "BOARD")
+        check("Blank board refused", !InspGame.submitBoard() && InspGame.screenName() == "BOARD"
+            && InspGame.boardMessage().length > 0)
+        InspGame.onA()
+        const m1 = InspGame.markOf(0)
+        InspGame.onA()
+        const m2 = InspGame.markOf(0)
+        InspGame.onA()
+        const m3 = InspGame.markOf(0)
+        check("A: OK, FAIL, blank", m1 == InspMark.Ok && m2 == InspMark.Fail && m3 == InspMark.Blank)
+        InspGame.onLeft()
+        const m4 = InspGame.markOf(0)
         InspGame.onRight()
-        check("Guide turns page", InspGame.guidePageNumber() == 1)
-        for (let i = 0; i < 30; i++) InspGame.onRight()
-        check("Guide stops at end", InspGame.guidePageNumber() == InspGuide.pageCount() - 1)
+        check("Left=OK Right=FAIL", m4 == InspMark.Ok && InspGame.markOf(0) == InspMark.Fail)
         InspGame.onB()
-        check("Guide closes", on("INSPECT"))
-        goTool(InspTool.Guide)
-        InspGame.onA()
-        check("Guide tool opens", on("GUIDE"))
-        InspGame.onB()
+        check("B goes back to robot", InspGame.screenName() == "INSPECT" && InspGame.markOf(0) == InspMark.Fail)
 
-        // 4. Verdict menu: open and cancel
-        goTool(InspTool.Verdict)
-        InspGame.onA()
-        check("Verdict opens", on("VERDICT"))
-        InspGame.onB()
-        check("Verdict cancels", on("INSPECT"))
-
-        // 5. Right answer
-        let expectCorrect = 0
-        answer(rightChoice())
-        expectCorrect++
-        const s1 = InspGame.getScore()
-        check("Right answer scores", on("RESULT") && s1 >= 100 && s1 <= 130 && InspGame.getCorrect() == 1)
-        InspGame.onA()
-        check("Next robot loads", on("INSPECT") && InspGame.robotNumber() == 1 &&
-            InspGame.toolsUsed() == 0 && InspGame.panelText().length == 0)
-
-        // 6. Wrong answer gives 0
-        const f = inspCheck(InspGame.currentRobot())
+        // 12. A perfect board
+        markTruth()
         const before = InspGame.getScore()
-        answer(f.length == 0 ? InspRule.Size : -1)
-        check("Wrong answer +0", InspGame.getScore() == before && InspGame.getCorrect() == expectCorrect)
+        const ok = InspGame.submitBoard()
+        check("Perfect board scores", ok && InspGame.screenName() == "RESULT"
+            && InspGame.getPerfect() == 1 && InspGame.getScore() >= before + 105)
+        InspGame.onA()
+        check("Next robot starts fresh", InspGame.robotNumber() == 1 && InspGame.screenName() == "INSPECT"
+            && InspGame.cluesFound() == 0 && InspGame.heldTool() == -1 && InspGame.markOf(0) == InspMark.Blank)
+
+        // 13. An "everything OK" board is graded correctly
+        const legal = inspCheck(InspGame.currentRobot()).length == 0
+        for (let i = 0; i < inspRuleCount(); i++) InspGame.setMark(i, InspMark.Ok)
+        const p0 = InspGame.getPerfect()
+        InspGame.submitBoard()
+        check("All-OK board graded", legal ? InspGame.getPerfect() == p0 + 1 : InspGame.getPerfect() == p0)
         InspGame.onA()
 
-        // 7. Play the rest; test a "wrong rule" answer once (+40)
-        let partialDone = false
-        let partialOk = false
+        // 14. Play to the end
         let guard = 0
-        while (on("INSPECT") && guard < 20) {
-            guard++
-            const fs = inspCheck(InspGame.currentRobot())
-            if (!partialDone && fs.length == 1) {
-                const b = InspGame.getScore()
-                answer((fs[0].rule + 1) % inspRuleCount())
-                partialOk = InspGame.getScore() == b + 40
-                partialDone = true
-            } else {
-                answer(rightChoice())
-                expectCorrect++
-            }
+        while (InspGame.screenName() == "INSPECT" && guard < 20) {
+            markTruth()
+            InspGame.submitBoard()
             InspGame.onA()
+            guard++
         }
-        check("Wrong rule gives +40", partialDone && partialOk)
-        check("Event ends after 8", on("END") && InspGame.getCorrect() == expectCorrect)
-        InspGame.onA()
-        check("End -> title", on("TITLE"))
+        check("Event reaches END", InspGame.screenName() == "END")
 
-        // 8. Menus can't go past their ends
-        InspGame.startEvent(99)
-        for (let i = 0; i < 20; i++) InspGame.onRight()
-        InspGame.onA()
-        check("Toolbar stops at end", on("VERDICT"))
-        for (let i = 0; i < 40; i++) InspGame.onDown()
-        InspGame.onA()
-        check("Last verdict works", on("RESULT"))
-        InspGame.goToTitle()
-        check("Back to title", on("TITLE"))
+        // 15. Every part can be aimed at, every reading fits,
+        //     every needed clue can be found
+        let aimOk = true
+        let fitOk = true
+        let clueOk = true
+        for (let seed = 1; seed <= 30; seed++) {
+            const ev = inspMakeEvent(seed * 11, 8)
+            for (let i = 0; i < ev.length; i++) {
+                const r = ev[i]
+                for (let p = 0; p < inspPartCount(); p++) {
+                    if (hasPart(r, p) && InspVenue.spotFor(r, 80, 88, p).length == 0) aimOk = false
+                }
+                for (let t = 0; t < inspMeasureToolCount(); t++) {
+                    for (let p = -1; p < inspPartCount(); p++) {
+                        if (!fits(inspToolUse(t, p, r), 25, 4)) fitOk = false
+                    }
+                }
+                const need = inspCluesNeeded(r)
+                for (let k = 0; k < need.length; k++) {
+                    let found = false
+                    for (let t = 0; t < inspMeasureToolCount(); t++) {
+                        for (let p = 0; p < inspPartCount(); p++) {
+                            if (hasPart(r, p) && inspClueKey(t, p) == need[k]) found = true
+                        }
+                    }
+                    if (!found) clueOk = false
+                }
+            }
+        }
+        check("Every part can be aimed", aimOk)
+        check("Readings fit the panel", fitOk)
+        check("Every clue can be found", clueOk)
+        check("Help text fits page", fits(InspGame.helpLines(), 24, 10))
 
         InspVenue.setMuted(false)
+        InspGame.goToTitle()
+
         const out: string[] = []
-        if (failed == 0) out.push("ALL " + passed + " GAMEPLAY PASSED")
-        else out.push("GAMEPLAY: " + failed + " FAILED")
+        if (failed == 0) out.push("ALL " + passed + " GAME TESTS PASSED")
+        else out.push(failed + " GAME TESTS FAILED, " + passed + " ok")
         for (let i = 0; i < results.length; i++) out.push(results[i])
         for (let i = 0; i < out.length; i++) console.log(out[i])
         return out

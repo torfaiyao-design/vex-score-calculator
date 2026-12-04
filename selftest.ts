@@ -1,5 +1,5 @@
 // =============================================================
-// selftest.ts  -  The TESTING PART. Choose "SELF TEST" on the
+// selftest.ts  -  Tests the rules & robots (v2). Choose "SELF TEST" on the
 // title screen: it checks that the game works and shows each
 // result on screen (also printed to the console).
 // =============================================================
@@ -92,8 +92,11 @@ namespace InspSelfTest {
             const rng = new InspRng(seed * 7)
             const r = inspMakeLegal(rng, seed % inspDesignCount())
             inspBreak(r, seed % inspRuleCount(), rng)
+            // v2: every tool on every part (and on empty air)
             for (let t = 0; t < inspMeasureToolCount(); t++) {
-                if (!fits(inspToolRead(t, r), 25, 4)) toolsOk = false
+                for (let p = -1; p < inspPartCount(); p++) {
+                    if (!fits(inspToolUse(t, p, r), 25, 4)) toolsOk = false
+                }
             }
         }
         check("Tool text fits screen", toolsOk)
@@ -102,6 +105,25 @@ namespace InspSelfTest {
             if (!fits(InspGuide.page(p), 24, 10)) guideOk = false
         }
         check("Guide text fits page", guideOk)
+
+        // 8. v2 checklist board grading
+        const okRobot = inspMakeLegal(new InspRng(11), 2)
+        const badRobot = inspMakeLegal(new InspRng(12), 0)
+        inspBreak(badRobot, InspRule.Plates, new InspRng(13))
+        const allOk: number[] = []
+        const blank: number[] = []
+        for (let i = 0; i < inspRuleCount(); i++) {
+            allOk.push(InspMark.Ok)
+            blank.push(InspMark.Blank)
+        }
+        check("Board: all OK, legal", inspBoardMistakes(okRobot, allOk).length == 0)
+        const miss = inspBoardMistakes(badRobot, allOk)
+        check("Board: missed bad rule", miss.length == 1 && miss[0] == InspRule.Plates)
+        const fixed: number[] = []
+        for (let i = 0; i < allOk.length; i++) fixed.push(allOk[i])
+        fixed[InspRule.Plates] = InspMark.Fail
+        check("Board: right FAIL line", inspBoardMistakes(badRobot, fixed).length == 0)
+        check("Board: blank is wrong", inspBoardMistakes(okRobot, blank).length == inspRuleCount())
 
         const out: string[] = []
         if (failed == 0) out.push("ALL " + passed + " TESTS PASSED")
